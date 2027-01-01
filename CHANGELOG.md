@@ -26,3 +26,9 @@ Format: Keep a Changelog. Versioning: Semantic Versioning.
   `.dockerignore`) with non-root `app` user, isolated `/opt/venv`, `dev` and
   `runtime` targets, and ADR `0006` formalizing the Docker workflow and
   multi-agent team gates. ([log](docs/logs/2027-01-01_docker-and-workplan.md))
+- Frozen Phase 0C contracts (`config`, `core`, `thumbnails`, `queue`, `i18n`):
+  shared Pydantic `ImageConfig` with read-only presets, JSON Schema export, and
+  atomic persistence; `SourceImageInfo` and `ConversionResult` invariants;
+  `JobItem` / `JobRecord` resume semantics; thread-safe `ProgressEventBus`;
+  ADR `0007`; and unit tests (`62 passed`).
+  ([log](docs/logs/2027-01-01_phase0c-contracts.md))
