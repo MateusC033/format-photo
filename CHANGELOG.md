@@ -37,3 +37,9 @@ Format: Keep a Changelog. Versioning: Semantic Versioning.
   (`thumbnails/`), `pt-BR`/`en`/`es` localization catalogs with allow-list
   translator (`i18n/`), and ADR `0008`.
   ([log](docs/logs/2027-01-01_wave-1a-core-thumbnails-i18n.md))
+- Wave 1B orchestration and CLI: atomic checkpoint `JobJournal`,
+  `spawn`-safe adaptive `ProcessPoolExecutor` workers,
+  `ConversionQueueManager` with RAW+JPEG target reservation and separate
+  thumbnail lane (`queue/`), `target_override` support on
+  `PngImageConverter`, localized stdlib CLI (`format-photo`), and ADR `0009`.
+  ([log](docs/logs/2027-01-01_wave-1b-queue-and-cli.md))

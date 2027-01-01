@@ -708,6 +708,40 @@ class TestCollisionSafetyAndErrors:
         assert captured_prefixes == [".fp-"]
         assert list(dest_dir.glob("*.tmp")) == []
 
+    def test_target_override_writes_reserved_path_and_protects_source(self, tmp_path: Path) -> None:
+        src = tmp_path / "photo.png"
+        _create_rgb_image((10, 10), (12, 34, 56)).save(src, format="PNG")
+        original_bytes = src.read_bytes()
+        dest_dir = tmp_path / "out"
+        reserved = dest_dir / "photo (1).png"
+        converter = PngImageConverter()
+
+        ok = converter.convert(src, dest_dir, ImageConfig(), target_override=reserved)
+        assert ok.succeeded is True
+        assert ok.skipped is False
+        assert ok.destination == reserved
+        assert reserved.is_file()
+
+        blocked = converter.convert(
+            src,
+            tmp_path,
+            ImageConfig(collision_policy=CollisionPolicy.OVERWRITE),
+            target_override=src,
+        )
+        assert blocked.succeeded is False
+        assert blocked.error_code == "source_equals_destination"
+        assert src.read_bytes() == original_bytes
+
+        skipped = converter.convert(
+            src,
+            tmp_path,
+            ImageConfig(collision_policy=CollisionPolicy.SKIP),
+            target_override=src,
+        )
+        assert skipped.succeeded is True
+        assert skipped.skipped is True
+        assert src.read_bytes() == original_bytes
+
     def test_corrupt_missing_and_unsupported_errors(self, tmp_path: Path) -> None:
         dest_dir = tmp_path / "out"
         converter = PngImageConverter()

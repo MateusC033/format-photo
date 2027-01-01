@@ -66,8 +66,15 @@ class PngImageConverter(ImageConverterProtocol):
         source: Path,
         destination_dir: Path,
         config: ImageConfig,
+        *,
+        target_override: Path | None = None,
     ) -> ConversionResult:
-        """Convert ``source`` to a lossless PNG file inside ``destination_dir``."""
+        """Convert ``source`` to a lossless PNG file inside ``destination_dir``.
+
+        When ``target_override`` is supplied (for example, pre-reserved by parallel
+        queue workers to avoid RAW+JPEG same-stem races), original-file protection
+        and ``CollisionPolicy.SKIP`` are still enforced.
+        """
         start = time.perf_counter()
         source_bytes = 0
 
@@ -82,11 +89,23 @@ class PngImageConverter(ImageConverterProtocol):
                 )
 
             source_bytes = source.stat().st_size
-            target, skipped, error_code = _resolve_target_path(
-                source,
-                destination_dir,
-                config.collision_policy,
-            )
+            if target_override is not None:
+                source_resolved = source.resolve()
+                if _is_same_file(target_override, source, source_resolved):
+                    if config.collision_policy is CollisionPolicy.SKIP:
+                        target, skipped, error_code = target_override, True, None
+                    else:
+                        target, skipped, error_code = None, False, "source_equals_destination"
+                elif config.collision_policy is CollisionPolicy.SKIP and target_override.exists():
+                    target, skipped, error_code = target_override, True, None
+                else:
+                    target, skipped, error_code = target_override, False, None
+            else:
+                target, skipped, error_code = _resolve_target_path(
+                    source,
+                    destination_dir,
+                    config.collision_policy,
+                )
             if error_code is not None:
                 return ConversionResult(
                     source=source,

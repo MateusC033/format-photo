@@ -28,6 +28,9 @@ dev = [
     "mypy>=1.13.0",
 ]
 
+[project.scripts]
+format-photo = "format_photo.cli.main:main"
+
 [project.urls]
 Homepage = "https://mateusc033.github.io/format-photo/"
 Repository = "https://github.com/MateusC033/format-photo"

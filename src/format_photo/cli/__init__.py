@@ -1,1 +1,8 @@
 """Command-line interface for Format Photo."""
+
+from format_photo.cli.main import build_parser, main
+
+__all__ = [
+    "build_parser",
+    "main",
+]
