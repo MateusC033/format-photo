@@ -32,3 +32,8 @@ Format: Keep a Changelog. Versioning: Semantic Versioning.
   `JobItem` / `JobRecord` resume semantics; thread-safe `ProgressEventBus`;
   ADR `0007`; and unit tests (`62 passed`).
   ([log](docs/logs/2027-01-01_phase0c-contracts.md))
+- Wave 1A core foundation: multi-format PNG conversion engine (`core/`),
+  sharded WebP/JPEG thumbnail service with RAW preview extraction
+  (`thumbnails/`), `pt-BR`/`en`/`es` localization catalogs with allow-list
+  translator (`i18n/`), and ADR `0008`.
+  ([log](docs/logs/2027-01-01_wave-1a-core-thumbnails-i18n.md))
