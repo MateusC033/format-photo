@@ -22,3 +22,7 @@ Format: Keep a Changelog. Versioning: Semantic Versioning.
 - GitHub Actions CI workflow (`.github/workflows/ci.yml`) running Ruff, mypy,
   and pytest on Windows and Ubuntu for Python 3.11 and 3.12.
   ([log](docs/logs/2027-01-01_repository-setup.md))
+- Multi-stage Docker environment (`Dockerfile`, `docker-compose.yml`,
+  `.dockerignore`) with non-root `app` user, isolated `/opt/venv`, `dev` and
+  `runtime` targets, and ADR `0006` formalizing the Docker workflow and
+  multi-agent team gates. ([log](docs/logs/2027-01-01_docker-and-workplan.md))

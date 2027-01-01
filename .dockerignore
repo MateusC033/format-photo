@@ -1,0 +1,49 @@
+# Git and VCS
+.git/
+.github/
+
+# Python virtualenvs & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local runtime state & build outputs
+.format-photo-cache/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+dist/
+build/
+*.egg-info/
+
+# Secrets & IDE files
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local-only documentation & planning (never baked into image)
+CLAUDE.md
+docs/conventions.md
+docs/README.md
+docs/architecture/
+docs/adr/README.md
+docs/logs/README.md
+docs/planning/
+docs/study/
+
+# Marketing drafts & static site (not needed in Python container)
+/ROTEIRO_CENAS.md
+/cena_*.gif
+/transicao_*.gif
+site/

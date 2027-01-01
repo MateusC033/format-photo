@@ -35,7 +35,7 @@ an `i18n` layout ready for additional locales. Licensed under
 ## Running locally
 
 Requires [`uv`](https://docs.astral.sh/uv/) and Python 3.11+ (3.12
-recommended).
+recommended), or Docker Desktop for the containerized dev environment.
 
 ```bash
 uv sync --python 3.12 --extra dev
@@ -48,6 +48,13 @@ uv sync --python 3.12 --extra dev --extra mcp
 uv sync --python 3.12 --extra dev --extra desktop
 ```
 
+Using Docker (isolated `/opt/venv`, no collision with local `.venv`):
+
+```bash
+docker compose up -d dev
+docker compose --profile runtime run --rm runtime
+```
+
 ## Testing
 
 ```bash
@@ -55,6 +62,15 @@ uv run ruff check .
 uv run ruff format --check .
 uv run mypy src
 uv run pytest
+```
+
+Inside the running Docker dev container:
+
+```bash
+docker compose exec -T dev ruff check .
+docker compose exec -T dev ruff format --check .
+docker compose exec -T dev mypy src
+docker compose exec -T dev pytest
 ```
 
 ## Deploying

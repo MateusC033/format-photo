@@ -1,0 +1,32 @@
+# FormatPhoto local development and reproducible QA container (ADR 0006).
+# Dev container:     docker compose up -d dev
+# Run checks:        docker compose exec -T dev pytest
+# Runtime smoke run: docker compose --profile runtime run --rm runtime
+
+services:
+  dev:
+    container_name: format-photo-dev
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: dev
+    working_dir: /app
+    volumes:
+      # Live-mount repository source; container virtualenv stays isolated at /opt/venv.
+      - .:/app
+      - format-photo-cache:/home/app/.cache/format-photo
+    environment:
+      UV_PROJECT_ENVIRONMENT: /opt/venv
+    restart: unless-stopped
+
+  runtime:
+    profiles: ["runtime"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    volumes:
+      - format-photo-cache:/home/app/.cache/format-photo
+
+volumes:
+  format-photo-cache:
