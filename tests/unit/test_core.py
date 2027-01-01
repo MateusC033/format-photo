@@ -32,6 +32,7 @@ from format_photo.core import (
     ensure_heif_registered,
     normalize_image,
     scan_folder,
+    sniff_image_category,
 )
 from format_photo.queue.contracts import EventKind, ProgressEvent, ProgressEventBus
 
@@ -814,3 +815,35 @@ class TestCollisionSafetyAndErrors:
         assert result.error_code == "io_error"
         assert list(dest_dir.glob("*.tmp")) == []
         assert not (dest_dir / "input.png").exists()
+
+    def test_misnamed_jpeg_with_cr2_extension_sniffs_and_converts(self, tmp_path: Path) -> None:
+        misnamed = tmp_path / "IMG_7296.CR2"
+        buf = io.BytesIO()
+        _create_rgb_image((16, 12), (200, 100, 50)).save(buf, format="JPEG", quality=95)
+        misnamed.write_bytes(buf.getvalue())
+        original_bytes = misnamed.read_bytes()
+
+        assert sniff_image_category(misnamed) is ImageCategory.STANDARD
+        decoded = decode_image(misnamed)
+        assert decoded.category is ImageCategory.STANDARD
+        assert decoded.image.size == (16, 12)
+
+        dest_dir = tmp_path / "out"
+        result = PngImageConverter().convert(misnamed, dest_dir, ImageConfig())
+        assert result.succeeded is True
+        assert result.destination == dest_dir / "IMG_7296.png"
+        assert misnamed.read_bytes() == original_bytes
+
+    def test_raw_libraw_error_falls_back_to_pillow(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        src = tmp_path / "weird.dng"
+        _create_rgb_image((10, 8), (10, 180, 90)).save(src, format="TIFF")
+
+        def fail_raw(_path: str) -> object:
+            raise rawpy.LibRawFileUnsupportedError("not a real raw")
+
+        monkeypatch.setattr(rawpy, "imread", fail_raw)
+        decoded = decode_image(src)
+        assert decoded.category is ImageCategory.STANDARD
+        assert decoded.image.size == (10, 8)

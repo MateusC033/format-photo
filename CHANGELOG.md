@@ -49,3 +49,15 @@ Format: Keep a Changelog. Versioning: Semantic Versioning.
   local `mcp 2.4.1` Claude MCP server (`format-photo-mcp` with 7 tools and
   path-security guard), CI `--extra mcp`, and ADR `0010`.
   ([log](docs/logs/2027-01-01_wave-2-desktop-and-mcp.md))
+
+### Fixed
+- Magic-byte sniffing (`sniff_image_category`) and `rawpy` -> Pillow fallback
+  so misnamed camera exports (such as Google Takeout JPEGs with `.CR2`
+  extension) decode for both PNG conversion and thumbnails while preserving
+  original `LibRawError` messages on corrupt RAW files.
+  ([log](docs/logs/2027-01-01_phase3-etapa1-2-magic-bytes-and-dnd.md))
+- Desktop panel now streams thumbnails progressively as `THUMBNAIL_READY`
+  events arrive, appends dropped files/folders without clearing existing items,
+  accepts drops on the empty state, and displays failure summaries and tooltip
+  details on `COMPLETED_WITH_ERRORS`.
+  ([log](docs/logs/2027-01-01_phase3-etapa1-2-magic-bytes-and-dnd.md))

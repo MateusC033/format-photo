@@ -32,11 +32,18 @@ from format_photo.desktop.widgets import (
     ActivityProgressBar,
     ConfigPanel,
     DestinationDropZone,
+    EmptyStateDropLabel,
     ThumbnailGridWidget,
 )
 from format_photo.i18n.contracts import SUPPORTED_LOCALES
 from format_photo.i18n.translator import normalize_locale
-from format_photo.queue.contracts import EventKind, JobRecord, JobStatus, ProgressEvent
+from format_photo.queue.contracts import (
+    EventKind,
+    ItemStatus,
+    JobRecord,
+    JobStatus,
+    ProgressEvent,
+)
 from format_photo.thumbnails.contracts import ThumbnailResult
 
 DARK_STYLESHEET = """
@@ -211,7 +218,7 @@ class _EventBridge(QObject):
     """Thread-safe signal bridge from worker threads onto the Qt main thread."""
 
     event_received = Signal(object)
-    scan_finished = Signal(int, list)
+    scan_finished = Signal(int, list, bool)
     thumbnails_finished = Signal(int, list)
     job_finished = Signal(object)
     error_occurred = Signal(str)
@@ -319,10 +326,11 @@ class FormatPhotoMainWindow(QMainWindow):
         self.thumbnail_grid.itemSelectionChanged.connect(self._update_convert_button_state)
         self.thumbnail_grid.files_dropped.connect(self._on_grid_files_dropped)
 
-        self.empty_folder_label = QLabel(self.grid_stack)
+        self.empty_folder_label = EmptyStateDropLabel(self.grid_stack)
         self.empty_folder_label.setObjectName("emptyStateLabel")
         self.empty_folder_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.empty_folder_label.setWordWrap(True)
+        self.empty_folder_label.files_dropped.connect(self._on_grid_files_dropped)
 
         self.grid_stack.addWidget(self.empty_folder_label)
         self.grid_stack.addWidget(self.thumbnail_grid)
@@ -473,7 +481,7 @@ class FormatPhotoMainWindow(QMainWindow):
                     event_bus=self._controller.event_bus,
                 )
                 if not self._closing and generation == self._scan_generation:
-                    self._bridge.scan_finished.emit(generation, items)
+                    self._bridge.scan_finished.emit(generation, items, False)
                 if items and not self._closing and generation == self._scan_generation:
                     thumbs = self._controller.load_thumbnails([info.path for info in items])
                     if not self._closing and generation == self._scan_generation:
@@ -587,11 +595,14 @@ class FormatPhotoMainWindow(QMainWindow):
         paths = [p for p in raw_paths if isinstance(p, Path)]
         if not paths:
             return
-        if len(paths) == 1 and paths[0].is_dir():
+        if len(paths) == 1 and paths[0].is_dir() and not self._controller.items:
             self.open_folder(paths[0])
             return
         self._scan_generation += 1
         generation = self._scan_generation
+        existing_keys = {
+            str(existing.path.resolve()).lower() for existing in self._controller.items
+        }
 
         def _worker() -> None:
             try:
@@ -612,11 +623,17 @@ class FormatPhotoMainWindow(QMainWindow):
                         )
                     )
                 if not self._closing and generation == self._scan_generation:
-                    self._bridge.scan_finished.emit(generation, items)
+                    self._bridge.scan_finished.emit(generation, items, True)
                 if items and not self._closing and generation == self._scan_generation:
-                    thumbs = self._controller.load_thumbnails([info.path for info in items])
-                    if not self._closing and generation == self._scan_generation:
-                        self._bridge.thumbnails_finished.emit(generation, thumbs)
+                    new_paths = [
+                        info.path
+                        for info in items
+                        if str(info.path.resolve()).lower() not in existing_keys
+                    ]
+                    if new_paths:
+                        thumbs = self._controller.load_thumbnails(new_paths)
+                        if not self._closing and generation == self._scan_generation:
+                            self._bridge.thumbnails_finished.emit(generation, thumbs)
             except Exception as exc:
                 if not self._closing:
                     self._bridge.error_occurred.emit(
@@ -669,17 +686,32 @@ class FormatPhotoMainWindow(QMainWindow):
     def _on_progress_event(self, payload: object) -> None:
         if not isinstance(payload, ProgressEvent):
             return
+        if payload.kind is EventKind.THUMBNAIL_READY and payload.path is not None:
+            raw_thumb = payload.detail.get("thumbnail_path")
+            if isinstance(raw_thumb, str) and raw_thumb:
+                self.thumbnail_grid.set_thumbnail(payload.path, Path(raw_thumb))
         self.activity_bar.update_from_event(payload, self._controller.translator)
         if payload.kind is EventKind.JOB_PAUSED:
             self.refresh_resumable_banner()
 
-    def _on_scan_finished(self, generation: int, raw_items: list[object]) -> None:
+    def _on_scan_finished(self, generation: int, raw_items: list[object], append: bool) -> None:
         if generation != self._scan_generation:
             return
         items = [item for item in raw_items if isinstance(item, SourceImageInfo)]
-        self._controller.items = list(items)
-        self.thumbnail_grid.set_images(items)
-        if items:
+        if append:
+            existing_keys = {
+                str(existing.path.resolve()).lower() for existing in self._controller.items
+            }
+            new_items = [
+                info for info in items if str(info.path.resolve()).lower() not in existing_keys
+            ]
+            if new_items:
+                self._controller.items.extend(new_items)
+                self.thumbnail_grid.append_images(new_items)
+        else:
+            self._controller.items = list(items)
+            self.thumbnail_grid.set_images(items)
+        if self._controller.items:
             self.grid_stack.setCurrentWidget(self.thumbnail_grid)
         else:
             self.grid_stack.setCurrentWidget(self.empty_folder_label)
@@ -700,6 +732,26 @@ class FormatPhotoMainWindow(QMainWindow):
                 maximum = max(1, payload.total_count)
                 self.activity_bar.progress_bar.setRange(0, maximum)
                 self.activity_bar.progress_bar.setValue(maximum)
+            elif payload.status is JobStatus.COMPLETED_WITH_ERRORS:
+                failed_items = [item for item in payload.items if item.status is ItemStatus.FAILED]
+                for item in failed_items:
+                    reason = item.error_message or item.error_code or ""
+                    self.thumbnail_grid.mark_item_error(item.source, reason)
+                done_count = sum(1 for item in payload.items if item.status is ItemStatus.DONE)
+                skipped_count = sum(
+                    1 for item in payload.items if item.status is ItemStatus.SKIPPED
+                )
+                summary = self._controller.t(
+                    "cli.convert_summary",
+                    done=done_count,
+                    failed=len(failed_items),
+                    skipped=skipped_count,
+                )
+                if failed_items:
+                    first = failed_items[0]
+                    reason = first.error_message or first.error_code or ""
+                    summary = f"{summary} — {first.source.name}: {reason}"
+                self.activity_bar.detail_label.setText(summary)
         self._active_job_thread = None
         self._update_convert_button_state()
         self.refresh_resumable_banner()

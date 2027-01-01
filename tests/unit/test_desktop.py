@@ -287,3 +287,65 @@ def test_qt_resumable_banner_resumes_incomplete_job(tmp_path: Path) -> None:
         assert finished.pending_count == 0
     finally:
         window.close()
+
+
+def test_qt_additive_drop_and_progressive_thumbnail_event(tmp_path: Path) -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PySide6")
+
+    from datetime import UTC, datetime
+
+    from PySide6.QtWidgets import QApplication
+
+    from format_photo.desktop.main_window import FormatPhotoMainWindow
+    from format_photo.queue.contracts import EventKind, ProgressEvent
+
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication([])
+
+    def _wait_until(predicate: object, timeout_s: float = 10.0) -> None:
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            app.processEvents()
+            if callable(predicate) and predicate():
+                return
+            time.sleep(0.02)
+        raise AssertionError("Timed out waiting for additive drop.")
+
+    cfg_path = tmp_path / "config.json"
+    jobs_dir = tmp_path / "jobs"
+    cache_dir = tmp_path / "cache"
+    source_dir = tmp_path / "photos"
+    img1 = _create_sample_image(source_dir / "alpha.jpg", (200, 40, 40))
+    img2 = _create_sample_image(source_dir / "beta.jpg", (40, 200, 40))
+    thumb_path = _create_sample_image(tmp_path / "alpha_thumb.jpg", (200, 40, 40))
+
+    controller = DesktopController(
+        config_path=cfg_path,
+        jobs_dir=jobs_dir,
+        cache_dir=cache_dir,
+        use_processes=False,
+    )
+    window = FormatPhotoMainWindow(controller=controller)
+    try:
+        window.show()
+        window._on_grid_files_dropped([img1])
+        _wait_until(lambda: window.thumbnail_grid.count() == 1 and not window.is_scanning)
+
+        window._on_grid_files_dropped([img1, img2])
+        _wait_until(lambda: window.thumbnail_grid.count() == 2 and not window.is_scanning)
+        assert [info.path for info in controller.items] == [img1, img2]
+
+        event = ProgressEvent(
+            kind=EventKind.THUMBNAIL_READY,
+            timestamp=datetime.now(UTC),
+            current=1,
+            total=2,
+            path=img1,
+            detail={"thumbnail_path": str(thumb_path)},
+        )
+        window._on_progress_event(event)
+        assert not window.thumbnail_grid.item(0).icon().isNull()
+    finally:
+        window.close()

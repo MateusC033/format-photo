@@ -89,6 +89,36 @@ def open_folder_in_os(path: Path) -> None:
         subprocess.Popen(["xdg-open", target])
 
 
+class EmptyStateDropLabel(QLabel):
+    """Empty-state placeholder label that accepts dropped image files or folders."""
+
+    files_dropped = Signal(list)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setAcceptDrops(True)
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        if _extract_local_paths(event.mimeData()):
+            event.acceptProposedAction()
+            return
+        event.ignore()
+
+    def dragMoveEvent(self, event: QDragMoveEvent) -> None:
+        if _extract_local_paths(event.mimeData()):
+            event.acceptProposedAction()
+            return
+        event.ignore()
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        paths = _extract_local_paths(event.mimeData())
+        if not paths:
+            event.ignore()
+            return
+        self.files_dropped.emit(paths)
+        event.acceptProposedAction()
+
+
 class ThumbnailGridWidget(QListWidget):
     """Explorer-style thumbnail grid supporting multi-selection and drag & drop."""
 
@@ -122,13 +152,32 @@ class ThumbnailGridWidget(QListWidget):
         """Replace grid contents with ``images``."""
         self.clear()
         self._item_map.clear()
+        self.append_images(images)
+
+    def append_images(self, images: Sequence[SourceImageInfo]) -> list[SourceImageInfo]:
+        """Append images not already present, preserving existing items and selection."""
+        added: list[SourceImageInfo] = []
         for info in images:
+            key = _path_key(info.path)
+            if key in self._item_map:
+                continue
             item = QListWidgetItem(self._placeholder, info.path.name)
             item.setToolTip(str(info.path))
             item.setTextAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
             item.setData(Qt.ItemDataRole.UserRole, str(info.path))
             self.addItem(item)
-            self._item_map[_path_key(info.path)] = item
+            self._item_map[key] = item
+            added.append(info)
+        return added
+
+    def mark_item_error(self, source: Path, message: str) -> None:
+        """Append error details to the tooltip of ``source``."""
+        item = self._item_map.get(_path_key(source))
+        if item is None:
+            return
+        clean_message = message.strip()
+        if clean_message:
+            item.setToolTip(f"{source}\n{clean_message}")
 
     def set_thumbnail(self, source: Path, thumb_path: Path) -> None:
         """Update the displayed icon for ``source`` from ``thumb_path``."""

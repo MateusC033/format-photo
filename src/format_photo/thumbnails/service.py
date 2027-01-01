@@ -12,13 +12,13 @@ from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import rawpy
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from format_photo.core.contracts import ImageCategory, classify_extension
-from format_photo.core.decoders import ensure_heif_registered
+from format_photo.core.decoders import ensure_heif_registered, sniff_image_category
 from format_photo.queue.contracts import EventKind, ProgressEvent, ProgressEventBus
 from format_photo.thumbnails.cache import (
     cache_path_for,
@@ -154,6 +154,7 @@ def _emit_event(
     current: int,
     total: int,
     path: Path | None = None,
+    detail: dict[str, Any] | None = None,
 ) -> None:
     if event_bus is None:
         return
@@ -164,6 +165,7 @@ def _emit_event(
             current=current,
             total=total,
             path=path,
+            detail={} if detail is None else detail,
         )
     )
 
@@ -224,13 +226,30 @@ class ThumbnailService:
                     error_message=f"Unsupported format: {source.suffix}",
                 )
 
-            if category is ImageCategory.RAW:
-                preview = _load_raw_preview(source)
+            sniffed = sniff_image_category(source)
+            effective = sniffed if sniffed is not None else category
+
+            if effective is ImageCategory.RAW:
+                try:
+                    preview = _load_raw_preview(source)
+                except rawpy.LibRawError as raw_exc:
+                    try:
+                        preview = _load_pillow_preview(source, size, is_heif=True)
+                    except (
+                        OSError,
+                        UnidentifiedImageError,
+                        Image.DecompressionBombError,
+                        SyntaxError,
+                        EOFError,
+                        struct.error,
+                        ValueError,
+                    ):
+                        raise raw_exc from None
             else:
                 preview = _load_pillow_preview(
                     source,
                     size,
-                    is_heif=(category is ImageCategory.HEIF),
+                    is_heif=(effective is ImageCategory.HEIF),
                 )
 
             oriented = ImageOps.exif_transpose(preview)
@@ -301,12 +320,24 @@ class ThumbnailService:
                 result = future.result()
                 results[index] = result
                 completed += 1
-                kind = (
-                    EventKind.THUMBNAIL_READY
-                    if result.thumbnail_path is not None
-                    else EventKind.THUMBNAIL_FAILED
+                if result.thumbnail_path is not None:
+                    kind = EventKind.THUMBNAIL_READY
+                    detail: dict[str, Any] = {"thumbnail_path": str(result.thumbnail_path)}
+                else:
+                    kind = EventKind.THUMBNAIL_FAILED
+                    detail = (
+                        {"error_message": result.error_message}
+                        if result.error_message is not None
+                        else {}
+                    )
+                _emit_event(
+                    event_bus,
+                    kind,
+                    current=completed,
+                    total=total,
+                    path=result.source,
+                    detail=detail,
                 )
-                _emit_event(event_bus, kind, current=completed, total=total, path=result.source)
 
         _emit_event(event_bus, EventKind.THUMBNAIL_BATCH_COMPLETED, current=total, total=total)
         return [item for item in results if item is not None]

@@ -18,6 +18,7 @@ from format_photo.core.decoders import (
     ImageDecodeError,
     decode_image,
     ensure_heif_registered,
+    sniff_image_category,
 )
 from format_photo.core.normalizer import NormalizedImage, normalize_image
 from format_photo.core.scanner import scan_folder
@@ -41,4 +42,5 @@ __all__ = [
     "is_supported_image",
     "normalize_image",
     "scan_folder",
+    "sniff_image_category",
 ]

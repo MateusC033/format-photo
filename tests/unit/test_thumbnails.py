@@ -563,3 +563,24 @@ def test_get_or_create_catches_hardened_decode_and_stat_errors(
     assert result.thumbnail_path is None
     assert result.cache_hit is False
     assert result.error_message == str(exc)
+
+
+def test_misnamed_jpeg_cr2_thumbnail_and_batch_event_detail(tmp_path: Path) -> None:
+    misnamed = tmp_path / "IMG_7296.CR2"
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 30), (30, 140, 220)).save(buf, format="JPEG", quality=92)
+    misnamed.write_bytes(buf.getvalue())
+
+    bus = ProgressEventBus()
+    events: list[ProgressEvent] = []
+    bus.subscribe(events.append)
+
+    service = ThumbnailService(cache_dir=tmp_path / "cache")
+    results = service.generate_batch([misnamed], size=128, fmt="webp", event_bus=bus)
+    assert len(results) == 1
+    assert results[0].thumbnail_path is not None
+    assert results[0].thumbnail_path.suffix == ".webp"
+
+    ready_events = [e for e in events if e.kind is EventKind.THUMBNAIL_READY]
+    assert len(ready_events) == 1
+    assert ready_events[0].detail.get("thumbnail_path") == str(results[0].thumbnail_path)
