@@ -14,6 +14,7 @@ from format_photo.i18n.translator import Translator, get_translator
 from format_photo.queue.contracts import JobRecord, ProgressEventBus
 from format_photo.queue.journal import JobJournal
 from format_photo.queue.manager import ConversionQueueManager
+from format_photo.queue.workers import WorkloadPlan, measure_source_bytes, plan_workload
 from format_photo.thumbnails.contracts import ThumbnailResult
 from format_photo.thumbnails.service import ThumbnailService
 
@@ -136,6 +137,11 @@ class DesktopController:
             size=self.config.thumbnail_size,
             fmt=self.config.thumbnail_format,
         )
+
+    def preview_workload(self, sources: Sequence[Path]) -> WorkloadPlan:
+        """Preview the logical task-marker and active-worker plan for ``sources``."""
+        sizes = [measure_source_bytes(path) for path in sources]
+        return plan_workload(sizes, requested_workers=self.config.workers)
 
     def create_conversion_job(
         self,

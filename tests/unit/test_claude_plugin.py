@@ -124,6 +124,13 @@ def test_get_and_update_config_share_config_json(tmp_path: Path) -> None:
     assert reloaded.locale == "en"
     assert updated["config"] == reloaded.model_dump(mode="json")
 
+    with pytest.raises(ToolError, match="Cannot set both"):
+        _call_tool(server, "update_config", {"workers": 2, "auto_workers": True})
+
+    reset_auto = _call_tool(server, "update_config", {"auto_workers": True})
+    assert reset_auto["config"]["workers"] is None
+    assert load_config(config_path).workers is None
+
     with pytest.raises(ToolError, match="Unknown preset"):
         _call_tool(server, "update_config", {"preset": "nonexistent"})
 
@@ -182,6 +189,18 @@ def test_start_conversion_job_preserves_originals_and_saved_config(tmp_path: Pat
     assert job["pending_count"] == 0
     assert job["failed_count"] == 0
     assert job["destination_dir"] == str(dest_dir.resolve())
+    assert set(job["workload"]) == {
+        "task_count",
+        "active_workers",
+        "auto_workers",
+        "total_bytes",
+        "size_tier",
+    }
+    assert job["workload"]["task_count"] == 1
+    assert job["workload"]["active_workers"] == 1
+    assert job["workload"]["auto_workers"] is True
+    assert job["workload"]["total_bytes"] == img_a.stat().st_size + img_b.stat().st_size
+    assert job["workload"]["size_tier"] == "light"
 
     # Originals remain untouched
     assert img_a.read_bytes() == orig_a

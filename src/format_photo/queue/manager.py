@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import inspect
+import logging
+import multiprocessing
 import os
 import threading
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from concurrent.futures import (
     FIRST_COMPLETED,
     Executor,
@@ -32,11 +34,17 @@ from format_photo.queue.contracts import (
     ProgressEventBus,
 )
 from format_photo.queue.journal import JobJournal
-from format_photo.queue.workers import convert_item_worker, resolve_worker_count
+from format_photo.queue.workers import (
+    WorkloadPlan,
+    convert_item_worker,
+    measure_source_bytes,
+    plan_items_workload,
+)
 from format_photo.thumbnails.contracts import ThumbnailResult, ThumbnailServiceProtocol
 from format_photo.thumbnails.service import ThumbnailService
 
 _THUMBNAIL_LANE = "thumbnails"
+_logger = logging.getLogger(__name__)
 
 
 def _utc_now() -> datetime:
@@ -122,6 +130,19 @@ def _stop_reason(
     if pause_event is not None and pause_event.is_set():
         return "pause"
     return None
+
+
+def _task_detail(
+    index_to_task_id: Mapping[int, int] | None,
+    idx: int,
+    task_count: int | None,
+) -> dict[str, Any]:
+    if index_to_task_id is None or task_count is None:
+        return {}
+    task_id = index_to_task_id.get(idx)
+    if task_id is None:
+        return {}
+    return {"task_id": task_id, "task_count": task_count}
 
 
 class ConversionQueueManager:
@@ -211,12 +232,20 @@ class ConversionQueueManager:
             )
         return converter.convert(source, destination_dir, config)
 
+    def plan_job_workload(self, record: JobRecord, *, pending_only: bool = True) -> WorkloadPlan:
+        """Compute a workload task-marker plan for ``record``."""
+        items = record.pending_items if pending_only else record.items
+        return plan_items_workload(items, requested_workers=record.config.workers)
+
     def _apply_result(
         self,
         record: JobRecord,
         idx: int,
         result: ConversionResult,
         processed_count: int,
+        *,
+        index_to_task_id: Mapping[int, int] | None = None,
+        task_count: int | None = None,
     ) -> None:
         now = _utc_now()
         source = record.items[idx].source
@@ -250,6 +279,7 @@ class ConversionQueueManager:
             if result.error_code is not None:
                 detail["error_code"] = result.error_code
 
+        detail.update(_task_detail(index_to_task_id, idx, task_count))
         record.items[idx] = updated
         record.updated_at = now
         self._journal.save(record)
@@ -290,7 +320,7 @@ class ConversionQueueManager:
             if key in seen:
                 continue
             seen.add(key)
-            items.append(JobItem(source=source))
+            items.append(JobItem(source=source, source_bytes=measure_source_bytes(source)))
 
         now = _utc_now()
         record = JobRecord(
@@ -322,6 +352,8 @@ class ConversionQueueManager:
         processed_count: int,
         pause_event: threading.Event | None,
         cancel_event: threading.Event | None,
+        index_to_task_id: Mapping[int, int] | None = None,
+        task_count: int | None = None,
     ) -> Literal["cancel", "pause"] | None:
         stop: Literal["cancel", "pause"] | None = None
         for idx in pending_indices:
@@ -335,6 +367,7 @@ class ConversionQueueManager:
                 current=processed_count,
                 total=record.total_count,
                 path=source,
+                detail=_task_detail(index_to_task_id, idx, task_count),
             )
             try:
                 result = self._invoke_converter(
@@ -348,7 +381,14 @@ class ConversionQueueManager:
             except Exception as exc:
                 result = self._failure_from_exception(source, exc)
             processed_count += 1
-            self._apply_result(record, idx, result, processed_count)
+            self._apply_result(
+                record,
+                idx,
+                result,
+                processed_count,
+                index_to_task_id=index_to_task_id,
+                task_count=task_count,
+            )
         return stop
 
     def _execute_parallel(
@@ -364,6 +404,8 @@ class ConversionQueueManager:
         processed_count: int,
         pause_event: threading.Event | None,
         cancel_event: threading.Event | None,
+        index_to_task_id: Mapping[int, int] | None = None,
+        task_count: int | None = None,
     ) -> Literal["cancel", "pause"] | None:
         config_json = record.config.model_dump_json()
         pending_iter = iter(pending_indices)
@@ -372,7 +414,10 @@ class ConversionQueueManager:
 
         executor: Executor
         if use_processes:
-            executor = ProcessPoolExecutor(max_workers=worker_count)
+            executor = ProcessPoolExecutor(
+                max_workers=worker_count,
+                mp_context=multiprocessing.get_context("spawn"),
+            )
         else:
             executor = ThreadPoolExecutor(max_workers=worker_count)
 
@@ -389,6 +434,7 @@ class ConversionQueueManager:
                 current=processed_count,
                 total=record.total_count,
                 path=source,
+                detail=_task_detail(index_to_task_id, next_idx, task_count),
             )
             future: Future[Any]
             if use_processes:
@@ -434,7 +480,14 @@ class ConversionQueueManager:
                     except Exception as exc:
                         result = self._failure_from_exception(source, exc)
                     processed_count += 1
-                    self._apply_result(record, idx, result, processed_count)
+                    self._apply_result(
+                        record,
+                        idx,
+                        result,
+                        processed_count,
+                        index_to_task_id=index_to_task_id,
+                        task_count=task_count,
+                    )
 
                 if stop is None:
                     stop = _stop_reason(pause_event, cancel_event)
@@ -481,37 +534,58 @@ class ConversionQueueManager:
 
         initial_completed = record.completed_count
         pending_sources = [record.items[idx].source for idx in pending_indices]
-        record.status = JobStatus.RUNNING
-        record.updated_at = _utc_now()
-        self._journal.save(record)
 
         with self._lock:
+            if job_id in self._active_queues:
+                raise RuntimeError(f"Job {job_id!r} is already running.")
             self._active_queues[job_id] = pending_sources
 
-        self._emit(
-            EventKind.JOB_RESUMED if is_resume else EventKind.JOB_STARTED,
-            job_id=job_id,
-            current=initial_completed,
-            total=record.total_count,
-        )
-
-        worker_count = resolve_worker_count(record.config.workers, len(pending_indices))
-        targets = _reserve_targets(
-            record.items,
-            pending_indices,
-            record.destination_dir,
-            record.config.collision_policy,
-        )
-        target_collision = _has_target_collisions(targets)
-
-        converter: ImageConverterProtocol = (
-            self._custom_converter if self._custom_converter is not None else PngImageConverter()
-        )
-        pass_target_override = _converter_accepts_target_override(converter)
-        run_sequential = worker_count == 1 or target_collision
-        run_processes = not run_sequential and use_processes and self._custom_converter is None
-
         try:
+            record.status = JobStatus.RUNNING
+            record.updated_at = _utc_now()
+            self._journal.save(record)
+
+            workload_plan = plan_items_workload(
+                [record.items[idx] for idx in pending_indices],
+                requested_workers=record.config.workers,
+            )
+            index_to_task_id: dict[int, int] = {}
+            for task in workload_plan.tasks:
+                for pos in task.item_indices:
+                    index_to_task_id[pending_indices[pos]] = task.task_id
+            worker_count = workload_plan.active_workers
+
+            self._emit(
+                EventKind.JOB_RESUMED if is_resume else EventKind.JOB_STARTED,
+                job_id=job_id,
+                current=initial_completed,
+                total=record.total_count,
+                detail={
+                    "task_count": workload_plan.task_count,
+                    "active_workers": workload_plan.active_workers,
+                    "auto_workers": workload_plan.auto_workers,
+                    "total_bytes": workload_plan.total_bytes,
+                    "size_tier": workload_plan.size_tier,
+                },
+            )
+
+            targets = _reserve_targets(
+                record.items,
+                pending_indices,
+                record.destination_dir,
+                record.config.collision_policy,
+            )
+            target_collision = _has_target_collisions(targets)
+
+            converter: ImageConverterProtocol = (
+                self._custom_converter
+                if self._custom_converter is not None
+                else PngImageConverter()
+            )
+            pass_target_override = _converter_accepts_target_override(converter)
+            run_sequential = worker_count == 1 or target_collision
+            run_processes = not run_sequential and use_processes and self._custom_converter is None
+
             if run_sequential:
                 stop = self._execute_sequential(
                     record,
@@ -522,6 +596,8 @@ class ConversionQueueManager:
                     processed_count=initial_completed,
                     pause_event=pause_event,
                     cancel_event=cancel_event,
+                    index_to_task_id=index_to_task_id,
+                    task_count=workload_plan.task_count,
                 )
             else:
                 stop = self._execute_parallel(
@@ -535,11 +611,16 @@ class ConversionQueueManager:
                     processed_count=initial_completed,
                     pause_event=pause_event,
                     cancel_event=cancel_event,
+                    index_to_task_id=index_to_task_id,
+                    task_count=workload_plan.task_count,
                 )
         except BaseException:
             record.status = JobStatus.INTERRUPTED
             record.updated_at = _utc_now()
-            self._journal.save(record)
+            try:
+                self._journal.save(record)
+            except OSError:
+                _logger.exception("Failed to persist INTERRUPTED status for job %s", job_id)
             raise
         finally:
             with self._lock:

@@ -49,6 +49,13 @@ Format: Keep a Changelog. Versioning: Semantic Versioning.
   local `mcp 2.4.1` Claude MCP server (`format-photo-mcp` with 7 tools and
   path-security guard), CI `--extra mcp`, and ADR `0010`.
   ([log](docs/logs/2027-01-01_wave-2-desktop-and-mcp.md))
+- Workload-aware task-marker planner (`plan_workload`, `plan_items_workload`,
+  `WorkloadTask`, `WorkloadPlan`, `measure_source_bytes`) partitioning batches
+  by both file count and byte size independently of CPU-bounded automatic
+  workers, surfaced in queue progress events, `DesktopController.preview_workload()`,
+  and Claude MCP job summaries plus `update_config(auto_workers=True)`
+  (ADR `0011`).
+  ([log](docs/logs/2027-01-01_phase3-r2-workload-markers-and-ui-concept.md))
 
 ### Fixed
 - Magic-byte sniffing (`sniff_image_category`) and `rawpy` -> Pillow fallback
@@ -61,3 +68,8 @@ Format: Keep a Changelog. Versioning: Semantic Versioning.
   accepts drops on the empty state, and displays failure summaries and tooltip
   details on `COMPLETED_WITH_ERRORS`.
   ([log](docs/logs/2027-01-01_phase3-etapa1-2-magic-bytes-and-dnd.md))
+- Hardened queue execution and journal loading: concurrent `run_job()` guard on
+  active `job_id`, cross-platform `spawn` `ProcessPoolExecutor` (eliminating
+  Linux `popen_fork` warnings in MCP runs), non-masking `OSError` logging when
+  persisting `INTERRUPTED`, and symlink rejection in `JobJournal.load()`.
+  ([log](docs/logs/2027-01-01_phase3-r2-workload-markers-and-ui-concept.md))

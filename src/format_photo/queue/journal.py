@@ -113,6 +113,8 @@ class JobJournal:
     def load(self, job_id: str) -> JobRecord:
         """Load and validate a persisted job checkpoint by ``job_id``."""
         target = self._path_for(job_id)
+        if target.is_symlink():
+            raise ValueError(f"Refusing to load symlinked job record: {job_id!r}")
         raw = target.read_text(encoding="utf-8-sig")
         return JobRecord.model_validate_json(raw)
 

@@ -28,6 +28,7 @@ from format_photo.core.scanner import scan_folder
 from format_photo.queue.contracts import JobRecord
 from format_photo.queue.journal import JobJournal
 from format_photo.queue.manager import ConversionQueueManager
+from format_photo.queue.workers import plan_items_workload
 from format_photo.thumbnails.service import ThumbnailService
 
 _SERVER_NAME = "format-photo"
@@ -39,6 +40,7 @@ _SERVER_INSTRUCTIONS = (
 
 def _serialize_job(record: JobRecord) -> dict[str, Any]:
     """Convert a ``JobRecord`` into a JSON-serializable summary dictionary."""
+    plan = plan_items_workload(record.items, requested_workers=record.config.workers)
     return {
         "job_id": record.job_id,
         "status": record.status.value,
@@ -47,6 +49,13 @@ def _serialize_job(record: JobRecord) -> dict[str, Any]:
         "completed_count": record.completed_count,
         "pending_count": record.pending_count,
         "failed_count": record.failed_count,
+        "workload": {
+            "task_count": plan.task_count,
+            "active_workers": plan.active_workers,
+            "auto_workers": plan.auto_workers,
+            "total_bytes": plan.total_bytes,
+            "size_tier": plan.size_tier,
+        },
         "created_at": record.created_at.isoformat(),
         "updated_at": record.updated_at.isoformat(),
         "items": [
@@ -152,10 +161,14 @@ def create_mcp_server(
         auto_orient_exif: bool | None = None,
         collision_policy: str | None = None,
         workers: int | None = None,
+        auto_workers: bool = False,
         output_dir: str | None = None,
         locale: str | None = None,
     ) -> dict[str, Any]:
         """Update and atomically persist the shared ``ImageConfig`` file."""
+        if auto_workers and workers is not None:
+            raise ToolError("Cannot set both 'workers' and 'auto_workers=True'.")
+
         base = _load_base_config(config_path, preset)
         payload = base.model_dump(mode="python")
 
@@ -172,6 +185,8 @@ def create_mcp_server(
         for key, value in scalar_updates.items():
             if value is not None:
                 payload[key] = value
+        if auto_workers:
+            payload["workers"] = None
 
         try:
             if output_dir is not None:

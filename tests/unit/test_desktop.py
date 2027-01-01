@@ -100,6 +100,33 @@ def test_controller_scan_expand_thumbnails_and_jobs(tmp_path: Path) -> None:
     assert [item.job_id for item in resumable] == [job.job_id]
 
 
+def test_controller_preview_workload_auto_and_manual(tmp_path: Path) -> None:
+    cfg_path = tmp_path / "config.json"
+    jobs_dir = tmp_path / "jobs"
+    cache_dir = tmp_path / "cache"
+    source_dir = tmp_path / "photos"
+
+    img1 = _create_sample_image(source_dir / "w1.jpg", (10, 20, 30))
+    img2 = _create_sample_image(source_dir / "w2.jpg", (40, 50, 60))
+
+    controller = DesktopController(config_path=cfg_path, jobs_dir=jobs_dir, cache_dir=cache_dir)
+    auto_plan = controller.preview_workload([img1, img2])
+    assert auto_plan.total_items == 2
+    assert auto_plan.total_bytes == img1.stat().st_size + img2.stat().st_size
+    assert auto_plan.task_count == 1
+    assert auto_plan.active_workers == 1
+    assert auto_plan.auto_workers is True
+    assert auto_plan.size_tier == "light"
+
+    manual_cfg = controller.config.model_copy(deep=True)
+    manual_cfg.workers = 2
+    controller.update_config(manual_cfg)
+    manual_plan = controller.preview_workload([img1, img2])
+    assert manual_plan.total_items == 2
+    assert manual_plan.auto_workers is False
+    assert manual_plan.active_workers == 2
+
+
 def test_qt_main_window_workflows(tmp_path: Path) -> None:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     pytest.importorskip("PySide6")
