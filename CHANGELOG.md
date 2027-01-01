@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to this project are documented here.
+Format: Keep a Changelog. Versioning: Semantic Versioning.
+
+## [Unreleased]
+### Added
+- Initial repository setup: `src/format_photo/` package structure (`config`,
+  `core`, `thumbnails`, `queue`, `i18n`, `cli`, `desktop`, `claude_plugin`),
+  `tests/`, `site/`, `.github/workflows/`, `README.md`, `CHANGELOG.md`, and
+  `.gitattributes`. ([log](docs/logs/2027-01-01_repository-setup.md))
+- Apache License 2.0 (`LICENSE`), `NOTICE`, and `CONTRIBUTING.md`.
+  ([log](docs/logs/2027-01-01_repository-setup.md))
+- Python packaging and tool configuration (`pyproject.toml`, `uv.lock`) with
+  `Pillow`, `pillow-heif`, `rawpy`, and `pydantic` core dependencies, optional
+  `mcp` and `desktop` (`PySide6`) extras, and package smoke tests.
+  ([log](docs/logs/2027-01-01_repository-setup.md))
+- Foundational ADRs `0001`–`0005` covering licensing, modular architecture and
+  shared config, v1 formats and lossless PNG pipeline, thumbnails and resumable
+  adaptive worker queue, and `PySide6`/MCP/`i18n` phased rollout.
+  ([log](docs/logs/2027-01-01_repository-setup.md))
+- GitHub Actions CI workflow (`.github/workflows/ci.yml`) running Ruff, mypy,
+  and pytest on Windows and Ubuntu for Python 3.11 and 3.12.
+  ([log](docs/logs/2027-01-01_repository-setup.md))

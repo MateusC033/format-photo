@@ -1,0 +1,9 @@
+FormatPhoto
+Copyright 2027 Mateus Caldeira
+
+This product is licensed under the Apache License, Version 2.0.
+See the LICENSE file for the full license text.
+
+Binary distributions that bundle third-party native codec or UI libraries
+(such as LibRaw, libheif, and PySide6/Qt) include their respective copyright
+and license notices in THIRD_PARTY_LICENSES.md.

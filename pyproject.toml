@@ -1,0 +1,55 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "format-photo"
+version = "0.1.0"
+description = "Local camera photo converter to lossless PNG"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.11"
+authors = [{ name = "Mateus Caldeira", email = "dev@mateuscaldeira.com" }]
+dependencies = [
+    "Pillow>=11.0.0",
+    "pillow-heif>=0.21.0",
+    "rawpy>=0.24.0",
+    "pydantic>=2.10.0",
+]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.2.0"]
+desktop = ["PySide6>=6.8.0"]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.8.0",
+    "mypy>=1.13.0",
+]
+
+[project.urls]
+Homepage = "https://mateusc033.github.io/format-photo/"
+Repository = "https://github.com/MateusC033/format-photo"
+Issues = "https://github.com/MateusC033/format-photo/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/format_photo"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = "src"
+packages = ["format_photo"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

@@ -1,0 +1,45 @@
+# Secrets and local settings
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+*.egg-info/
+.coverage
+htmlcov/
+
+# Local runtime artifacts and caches
+.format-photo-cache/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Documentation rules & local-only workflow notes (not pushed to GitHub)
+CLAUDE.md
+docs/conventions.md
+docs/README.md
+docs/architecture/README.md
+docs/adr/README.md
+docs/logs/README.md
+docs/planning/
+docs/study/
+
+# Root-only marketing animation drafts (place final web assets under site/assets/)
+/ROTEIRO_CENAS.md
+/cena_*.gif
