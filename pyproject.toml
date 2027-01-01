@@ -30,6 +30,8 @@ dev = [
 
 [project.scripts]
 format-photo = "format_photo.cli.main:main"
+format-photo-mcp = "format_photo.claude_plugin.server:main"
+format-photo-desktop = "format_photo.desktop.app:main"
 
 [project.urls]
 Homepage = "https://mateusc033.github.io/format-photo/"
@@ -52,6 +54,14 @@ python_version = "3.11"
 strict = true
 mypy_path = "src"
 packages = ["format_photo"]
+
+[[tool.mypy.overrides]]
+module = ["PySide6", "PySide6.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["format_photo.desktop.*"]
+disallow_subclassing_any = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

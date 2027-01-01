@@ -12,43 +12,61 @@ an `i18n` layout ready for additional locales. Licensed under
 
 ## Structure
 
-- `src/format_photo/config/`: shared Pydantic `ImageConfig` module and JSON
-  Schema used by the desktop GUI, Claude MCP server/plugin, and CLI.
-- `src/format_photo/core/`: PNG conversion engine (decoders, EXIF/ICC
-  normalizer, lossless PNG encoder with atomic writes).
-- `src/format_photo/thumbnails/`: fast lightweight thumbnail extraction and
-  local cache for responsive folder browsing.
-- `src/format_photo/queue/`: resumable checkpointed job queue, progress event
-  bus, and adaptive worker pool.
-- `src/format_photo/i18n/`: localization catalogs (`pt-BR`, `en`, `es`) and
-  locale helpers.
-- `src/format_photo/cli/`: command-line interface.
-- `src/format_photo/desktop/`: local `PySide6` (Qt 6) desktop panel UI.
-- `src/format_photo/claude_plugin/`: local Claude MCP server and plugin
-  manifest.
+- `src/format_photo/config/`: shared Pydantic `ImageConfig` module, presets,
+  atomic JSON persistence, and JSON Schema.
+- `src/format_photo/core/`: scanner, multi-format decoders, EXIF/ICC/resize
+  normalizer, and atomic lossless PNG converter.
+- `src/format_photo/thumbnails/`: sharded SHA-256 WebP/JPEG thumbnail cache
+  and fast RAW preview extraction service.
+- `src/format_photo/queue/`: atomic checkpoint `JobJournal`, `spawn`-safe
+  adaptive worker pool, and `ConversionQueueManager`.
+- `src/format_photo/i18n/`: `pt-BR`, `en`, and `es` localization catalogs and
+  allow-list translator.
+- `src/format_photo/cli/`: stdlib CLI (`format-photo`).
+- `src/format_photo/desktop/`: Windows-first `PySide6` (Qt 6) desktop panel
+  (`format-photo-desktop`).
+- `src/format_photo/claude_plugin/`: local `mcp 2.x` stdio server and manifest
+  helper (`format-photo-mcp`).
 - `tests/`: unit (`tests/unit/`) and integration (`tests/integration/`) test
   suites.
 - `site/`: public GitHub Pages landing page.
-- `.github/workflows/`: CI, GitHub Pages, and release workflows.
+- `.github/workflows/`: CI workflow (`ci.yml`), plus Phase 4 Pages/release
+  workflows.
 - `docs/adr/` and `docs/logs/`: architectural decision records and work logs.
 
 ## Running locally
 
-Requires [`uv`](https://docs.astral.sh/uv/) and Python 3.11+ (3.12
-recommended), or Docker Desktop for the containerized dev environment.
+> **End users vs. developers:** Windows end users will download a standalone
+> installer/executable from GitHub Releases (Phase 4) with **no Docker or
+> Python required**. Docker is only for developers, QA, and contributors.
+
+Using [`uv`](https://docs.astral.sh/uv/) (Python 3.11+, 3.12 recommended):
 
 ```bash
-uv sync --python 3.12 --extra dev
+# Desktop panel (Windows) + Claude MCP server + CLI
+uv sync --python 3.12 --extra dev --extra mcp --extra desktop
+uv run format-photo-desktop
+
+# CLI examples
+uv run format-photo scan ./photos
+uv run format-photo convert ./photos --out ./pngs
+uv run format-photo resume --list
 ```
 
-Optional surface extras:
+Local Claude MCP server snippet (`claude_desktop_config.json` or `.mcp.json`):
 
-```bash
-uv sync --python 3.12 --extra dev --extra mcp
-uv sync --python 3.12 --extra dev --extra desktop
+```json
+{
+  "mcpServers": {
+    "format-photo": {
+      "command": "uv",
+      "args": ["--directory", "/path/to/format-photo", "run", "format-photo-mcp"]
+    }
+  }
+}
 ```
 
-Using Docker (isolated `/opt/venv`, no collision with local `.venv`):
+Using Docker for reproducible engine/CLI/MCP development (isolated `/opt/venv`):
 
 ```bash
 docker compose up -d dev
@@ -58,15 +76,13 @@ docker compose --profile runtime run --rm runtime
 ## Testing
 
 ```bash
+# On host (includes headless PySide6 desktop tests)
+QT_QPA_PLATFORM=offscreen uv run pytest
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy src
-uv run pytest
-```
 
-Inside the running Docker dev container:
-
-```bash
+# Inside Docker dev container (engine, CLI, MCP, QA)
 docker compose exec -T dev ruff check .
 docker compose exec -T dev ruff format --check .
 docker compose exec -T dev mypy src
@@ -77,10 +93,10 @@ docker compose exec -T dev pytest
 
 FormatPhoto rolls out in phases via GitHub Actions (`.github/workflows/`):
 
-1. Core engine, shared config, thumbnails, resumable queue, and CI checks
-   (`.github/workflows/ci.yml`).
-2. Windows `PySide6` desktop panel and local Claude MCP server integration.
-3. End-to-end validation on Windows.
+1. Core engine, shared config, thumbnails, resumable queue, CLI, and CI checks
+   (done).
+2. Windows `PySide6` desktop panel and local Claude MCP server (done).
+3. End-to-end validation on Windows (current).
 4. Automated Windows, macOS, and Linux release builds alongside the public
    GitHub Pages site (`site/`).
 

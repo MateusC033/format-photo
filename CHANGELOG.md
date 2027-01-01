@@ -43,3 +43,9 @@ Format: Keep a Changelog. Versioning: Semantic Versioning.
   thumbnail lane (`queue/`), `target_override` support on
   `PngImageConverter`, localized stdlib CLI (`format-photo`), and ADR `0009`.
   ([log](docs/logs/2027-01-01_wave-1b-queue-and-cli.md))
+- Wave 2 surfaces: Windows-first `PySide6` desktop panel (`format-photo-desktop`
+  with fast thumbnail grid, Explorer-style multi-selection, drag-and-drop,
+  resumable banner, live `pt-BR`/`en`/`es` switching, and shared `ImageConfig`),
+  local `mcp 2.4.1` Claude MCP server (`format-photo-mcp` with 7 tools and
+  path-security guard), CI `--extra mcp`, and ADR `0010`.
+  ([log](docs/logs/2027-01-01_wave-2-desktop-and-mcp.md))
