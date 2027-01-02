@@ -160,10 +160,18 @@ def test_catalog_placeholder_parity() -> None:
         ("en-GB", "en"),
         ("pt", "pt-BR"),
         ("pt-PT", "pt-BR"),
-        ("ja", DEFAULT_LOCALE),
-        ("zh-CN", DEFAULT_LOCALE),
-        ("ko", DEFAULT_LOCALE),
+        ("ja", "ja"),
+        ("ja-JP", "ja"),
+        ("ja_jp", "ja"),
+        ("zh-CN", "zh-CN"),
+        ("zh_cn", "zh-CN"),
+        ("zh", "zh-CN"),
+        ("zh-TW", "zh-CN"),
+        ("ko", "ko"),
+        ("ko-KR", "ko"),
+        ("ko_kr", "ko"),
         ("fr-FR", DEFAULT_LOCALE),
+        ("de-DE", DEFAULT_LOCALE),
         (None, DEFAULT_LOCALE),
         ("", DEFAULT_LOCALE),
         ("   ", DEFAULT_LOCALE),
@@ -190,8 +198,22 @@ def test_load_catalog_invalid_locale_falls_back_to_default() -> None:
     default_catalog = load_catalog(DEFAULT_LOCALE)
     assert load_catalog("../en") is default_catalog
     assert load_catalog("pt_br") is default_catalog
-    assert load_catalog("ja") is default_catalog
-    assert load_catalog("ko") is default_catalog
+    assert load_catalog("fr-FR") is default_catalog
+    assert load_catalog("de-DE") is default_catalog
+
+    ja_catalog = load_catalog("ja")
+    zh_cn_catalog = load_catalog("zh-CN")
+    ko_catalog = load_catalog("ko")
+
+    assert ja_catalog is not default_catalog
+    assert zh_cn_catalog is not default_catalog
+    assert ko_catalog is not default_catalog
+    assert ja_catalog != zh_cn_catalog
+    assert ja_catalog != ko_catalog
+    assert zh_cn_catalog != ko_catalog
+    assert load_catalog("ja-JP") is ja_catalog
+    assert load_catalog("zh_cn") is zh_cn_catalog
+    assert load_catalog("ko-KR") is ko_catalog
 
 
 def test_translator_interpolation_and_protocol() -> None:
@@ -202,6 +224,45 @@ def test_translator_interpolation_and_protocol() -> None:
         "Convirtiendo 2/5: IMG_001.CR3"
     )
     assert translator.t("app.name") == "FormatPhoto"
+
+
+@pytest.mark.parametrize(
+    ("raw_locale", "expected_locale", "expected_progress", "expected_summary"),
+    [
+        (
+            "ja-JP",
+            "ja",
+            "変換中 2/5: IMG_001.CR3",
+            "変換完了: 成功 3 件、失敗 1 件、スキップ 2 件。",
+        ),
+        (
+            "zh_cn",
+            "zh-CN",
+            "正在转换 2/5：IMG_001.CR3",
+            "转换完成：3 个成功，1 个失败，2 个已跳过。",
+        ),
+        (
+            "ko-KR",
+            "ko",
+            "변환 중 2/5: IMG_001.CR3",
+            "변환 완료: 성공 3개, 실패 1개, 건너뜀 2개.",
+        ),
+    ],
+)
+def test_translator_interpolation_cjk_locales(
+    raw_locale: str,
+    expected_locale: str,
+    expected_progress: str,
+    expected_summary: str,
+) -> None:
+    translator = get_translator(raw_locale)
+    assert translator.locale == expected_locale
+    assert translator.t("app.name") == "FormatPhoto"
+    assert (
+        translator.t("events.job_progress", current=2, total=5, filename="IMG_001.CR3")
+        == expected_progress
+    )
+    assert translator.t("cli.convert_summary", done=3, failed=1, skipped=2) == expected_summary
 
 
 def test_translator_missing_key_returns_key() -> None:

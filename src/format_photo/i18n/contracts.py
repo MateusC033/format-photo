@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Protocol
 
 DEFAULT_LOCALE = "pt-BR"
-SUPPORTED_LOCALES: tuple[str, ...] = ("pt-BR", "en", "es")
+SUPPORTED_LOCALES: tuple[str, ...] = ("pt-BR", "en", "es", "ja", "zh-CN", "ko")
 
 
 class TranslatorProtocol(Protocol):

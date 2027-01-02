@@ -1,4 +1,4 @@
-"""Localization catalogs and helpers for FormatPhoto (pt-BR, en, es)."""
+"""Localization catalogs and helpers for FormatPhoto (pt-BR, en, es, ja, zh-CN, ko)."""
 
 from __future__ import annotations
 

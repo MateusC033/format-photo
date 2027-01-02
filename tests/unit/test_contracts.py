@@ -397,7 +397,7 @@ def test_progress_event_bus_concurrent_subscribe_unsubscribe_and_emit() -> None:
 
 def test_i18n_constants_and_protocols_exist() -> None:
     assert DEFAULT_LOCALE == "pt-BR"
-    assert SUPPORTED_LOCALES == ("pt-BR", "en", "es")
+    assert SUPPORTED_LOCALES == ("pt-BR", "en", "es", "ja", "zh-CN", "ko")
     assert ImageConverterProtocol is not None
     assert ThumbnailServiceProtocol is not None
     assert TranslatorProtocol is not None

@@ -56,6 +56,11 @@ Format: Keep a Changelog. Versioning: Semantic Versioning.
   and Claude MCP job summaries plus `update_config(auto_workers=True)`
   (ADR `0011`).
   ([log](docs/logs/2027-01-01_phase3-r2-workload-markers-and-ui-concept.md))
+- Full Japanese (`ja`), Simplified Chinese (`zh-CN`), and Korean (`ko`)
+  localization catalogs (70 keys each, 100% key and placeholder parity with
+  `pt-BR`, `en`, and `es`) with expanded `SUPPORTED_LOCALES`, regional tag
+  normalization, cache-identity tests, and interpolation coverage.
+  ([log](docs/logs/2027-01-01_cjk-locales-ja-zh-ko.md))
 
 ### Fixed
 - Magic-byte sniffing (`sniff_image_category`) and `rawpy` -> Pillow fallback
